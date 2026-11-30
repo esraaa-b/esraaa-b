@@ -12,7 +12,7 @@ from model_pipeline import (
 
 DEFAULT_DATA = "diabetic_data.csv"
 DEFAULT_MODEL_PATH = "diabetes_model.joblib"
-TARGET_FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py"]
+TARGET_FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py", "app.py"]
 
 
 # --- Tasks ---
@@ -91,6 +91,26 @@ def task_evaluate_model(model, X_test, y_test):
     return evaluate_model(model, X_test, y_test)
 
 
+@task(name="start-api")
+def task_start_api(host: str = "0.0.0.0", port: int = 8000) -> None:
+    logger = get_run_logger()
+    logger.info(f"Démarrage de l'API FastAPI sur {host}:{port}")
+    subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "app:app",
+            "--reload",
+            "--host",
+            host,
+            "--port",
+            str(port),
+        ],
+        check=True,
+    )
+
+
 # --- Flows ---
 @flow(name="code", log_prints=True)
 def flow_code() -> None:
@@ -124,6 +144,11 @@ def flow_all(data_path: str = DEFAULT_DATA, model_path: str = DEFAULT_MODEL_PATH
     return task_evaluate_model(model, X_test, y_test)
 
 
+@flow(name="api", log_prints=True)
+def flow_api(host: str = "0.0.0.0", port: int = 8000) -> None:
+    task_start_api(host=host, port=port)
+
+
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Pipeline Prefect - Réadmission Diabète"
@@ -132,7 +157,7 @@ def parse_args():
         "--flow",
         type=str,
         required=True,
-        choices=["all", "train", "entrainement", "evaluate", "code"],
+        choices=["all", "train", "entrainement", "evaluate", "code", "api"],
         help="Flow Prefect à exécuter",
     )
     parser.add_argument(
@@ -144,6 +169,10 @@ def parse_args():
         default=DEFAULT_MODEL_PATH,
         help="Chemin du modèle",
     )
+    parser.add_argument(
+        "--host", type=str, default="0.0.0.0", help="Hôte de l'API FastAPI"
+    )
+    parser.add_argument("--port", type=int, default=8000, help="Port de l'API FastAPI")
     return parser.parse_args()
 
 
@@ -157,3 +186,5 @@ if __name__ == "__main__":
         flow_evaluate(data_path=args.data, model_path=args.model_path)
     elif args.flow == "code":
         flow_code()
+    elif args.flow == "api":
+        flow_api(host=args.host, port=args.port)

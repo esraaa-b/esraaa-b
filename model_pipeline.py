@@ -80,3 +80,32 @@ def save_model(model, filepath: str = "diabetes_model.joblib"):
 def load_model(filepath: str = "diabetes_model.joblib"):
     """Charge un modèle sauvegardé depuis le disque."""
     return joblib.load(filepath)
+
+
+def predict(
+    features: dict | pd.DataFrame, filepath: str = "diabetes_model.joblib"
+) -> dict:
+    """Charge le modèle sauvegardé et effectue une prédiction à partir des features."""
+    model = load_model(filepath)
+
+    if isinstance(features, dict):
+        X_input = pd.DataFrame([features])
+    elif isinstance(features, pd.DataFrame):
+        X_input = features.copy()
+    else:
+        raise ValueError(
+            "Les features doivent être un dictionnaire ou un DataFrame pandas."
+        )
+
+    if hasattr(model, "feature_names_in_"):
+        expected_cols = list(model.feature_names_in_)
+        X_input = X_input.reindex(columns=expected_cols, fill_value=0)
+
+    y_pred = model.predict(X_input)
+    result = {"prediction": int(y_pred[0])}
+
+    if hasattr(model, "predict_proba"):
+        y_proba = model.predict_proba(X_input)[:, 1]
+        result["probability"] = float(y_proba[0])
+
+    return result
